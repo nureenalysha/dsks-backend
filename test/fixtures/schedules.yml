@@ -1,0 +1,15 @@
+# Read about fixtures at https://api.rubyonrails.org/classes/ActiveRecord/FixtureSet.html
+
+one:
+  instructor_id: 1
+  schedule_date: 2026-04-12
+  time_slot: 2026-04-12 11:46:21
+  class_type: MyString
+  is_available: false
+
+two:
+  instructor_id: 1
+  schedule_date: 2026-04-12
+  time_slot: 2026-04-12 11:46:21
+  class_type: MyString
+  is_available: false

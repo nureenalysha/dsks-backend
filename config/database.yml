@@ -1,0 +1,16 @@
+default: &default
+  adapter: postgresql
+  encoding: unicode
+  host: db.xdwdndfgzolfdgmrdbhd.supabase.co
+  port: 5432
+  database: postgres
+  username: postgres
+  password: nureen0126106160
+  pool: 5
+  sslmode: require
+
+development:
+  <<: *default
+
+production:
+  <<: *default
