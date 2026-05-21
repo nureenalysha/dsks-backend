@@ -1,6 +1,4 @@
 # config/initializers/cors.rb
-# Allow frontend (Live Server) to talk to Rails API
-
 Rails.application.config.middleware.insert_before 0, Rack::Cors do
   allow do
     origins 'http://127.0.0.1:5500',
@@ -9,7 +7,9 @@ Rails.application.config.middleware.insert_before 0, Rack::Cors do
             'http://localhost:5500',
             'http://localhost:5501',
             'http://localhost:3000',
-            'null'
+            'https://dsks-frontend.onrender.com',
+            'null',
+            '*'
 
     resource '*',
       headers:     :any,
