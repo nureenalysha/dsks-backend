@@ -1,16 +1,19 @@
 default: &default
   adapter: postgresql
   encoding: unicode
+  prepared_statements: false
+  advisory_locks: false
+  pool: <%= ENV.fetch("RAILS_MAX_THREADS") { 5 } %>
+
+development:
+  <<: *default
   host: db.xdwdndfgzolfdgmrdbhd.supabase.co
   port: 5432
   database: postgres
   username: postgres
-  password: nureen0126106160
-  pool: 5
+  password: <%= ENV.fetch("DB_PASSWORD", "nureen0126106160") %>
   sslmode: require
-
-development:
-  <<: *default
 
 production:
   <<: *default
+  url: <%= ENV['DATABASE_URL'] %>
