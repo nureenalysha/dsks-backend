@@ -104,6 +104,23 @@ class Api::BookingsController < ApplicationController
     new_count = Booking.where(schedule_id: schedule.schedule_id, status: 'confirmed').count
     schedule.update!(is_available: false) if new_count >= 3
 
+    # Send booking confirmation email
+    begin
+      profile = StudentProfile.find_by(student_id: student_id)
+      if profile&.email
+        StudentMailer.booking_confirmation({
+          student_name:   profile.name,
+          student_email:  profile.email,
+          schedule_date:  schedule.schedule_date,
+          time_slot:      schedule.time_slot,
+          class_type:     schedule.class_type,
+          instructor_name: Instructor.find_by(instructor_id: schedule.instructor_id)&.name || '--'
+        })
+      end
+    rescue => e
+      Rails.logger.error "Confirmation email error: #{e.message}"
+    end
+
     render json: { success: true, booking: format_booking(booking) }
   rescue => e
     render json: { success: false, errors: [e.message] }, status: :unprocessable_entity
@@ -111,7 +128,14 @@ class Api::BookingsController < ApplicationController
 
   # ── PUT /api/bookings/:id ────────────────────────────────
   def update
-    booking    = Booking.find(params[:id])
+    booking = Booking.find_by(booking_id: params[:id]) ||
+              Booking.find_by(id: params[:id])
+
+    unless booking
+      render json: { success: false, errors: ['Booking not found'] }, status: :not_found
+      return
+    end
+
     old_status = booking.status
     booking.update!(status: params[:status])
 
