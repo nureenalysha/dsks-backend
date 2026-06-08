@@ -3,7 +3,7 @@ require 'net/smtp'
 
 class StudentMailer
   GMAIL_ADDRESS  = 'sekolahmemandukeramat@gmail.com'
-  GMAIL_PASSWORD = ENV['GMAIL_APP_PASSWORD']
+  GMAIL_PASSWORD = (ENV['GMAIL_APP_PASSWORD'] || '').gsub(' ', '')
   FROM_NAME      = 'DSKS Imkeda Driving School'
 
   # ── Email 1: Booking Confirmation ──────────────────────────
@@ -52,22 +52,23 @@ class StudentMailer
 
   # ── Private Methods ──────────────────────────────────────────
   def self.send_email(to:, subject:, html:)
-    message = <<~EMAIL
-      From: #{FROM_NAME} <#{GMAIL_ADDRESS}>
-      To: #{to}
-      Subject: #{subject}
-      MIME-Version: 1.0
-      Content-Type: text/html; charset=UTF-8
+    message = "From: #{FROM_NAME} <#{GMAIL_ADDRESS}>\r\n" \
+              "To: #{to}\r\n" \
+              "Subject: #{subject}\r\n" \
+              "MIME-Version: 1.0\r\n" \
+              "Content-Type: text/html; charset=UTF-8\r\n" \
+              "\r\n" \
+              "#{html}"
 
-      #{html}
-    EMAIL
-
-    Net::SMTP.start('smtp.gmail.com', 587, 'gmail.com', GMAIL_ADDRESS, GMAIL_PASSWORD, :login) do |smtp|
-      smtp.enable_starttls
-      smtp.send_message(message, GMAIL_ADDRESS, to)
+    smtp = Net::SMTP.new('smtp.gmail.com', 587)
+    smtp.enable_starttls
+    smtp.start('gmail.com', GMAIL_ADDRESS, GMAIL_PASSWORD, :login) do |s|
+      s.send_message(message, GMAIL_ADDRESS, to)
     end
 
     Rails.logger.info "Email sent to #{to}: #{subject}"
+  rescue => e
+    Rails.logger.error "SMTP send_email error: #{e.message}\n#{e.backtrace.first(3).join("\n")}"
   end
 
   def self.format_time(raw)
