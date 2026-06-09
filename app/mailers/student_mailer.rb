@@ -1,10 +1,11 @@
 # app/mailers/student_mailer.rb
-require 'net/smtp'
+require 'net/http'
+require 'json'
 
 class StudentMailer
-  GMAIL_ADDRESS  = 'sekolahmemandukeramat@gmail.com'
-  GMAIL_PASSWORD = (ENV['GMAIL_APP_PASSWORD'] || '').gsub(' ', '')
-  FROM_NAME      = 'DSKS Imkeda Driving School'
+  SENDGRID_API_KEY = ENV['SENDGRID_API_KEY']
+  FROM_EMAIL       = 'sekolahmemandukeramat@gmail.com'
+  FROM_NAME        = 'DSKS Imkeda Driving School'
 
   # ── Email 1: Booking Confirmation ──────────────────────────
   def self.booking_confirmation(booking)
@@ -19,8 +20,8 @@ class StudentMailer
 
     return unless student_email.include?('@')
 
-    subject  = "✅ Booking Confirmed — #{date} at #{time}"
-    html     = booking_confirmation_html(first_name, date, time, instructor, class_type, frontend_url)
+    subject = "✅ Booking Confirmed — #{date} at #{time}"
+    html    = booking_confirmation_html(first_name, date, time, instructor, class_type, frontend_url)
 
     send_email(to: student_email, subject: subject, html: html)
 
@@ -50,27 +51,33 @@ class StudentMailer
     Rails.logger.error "ClassReminder email error: #{e.message}"
   end
 
-  # ── Private Methods ──────────────────────────────────────────
+  # ── SendGrid API Send ────────────────────────────────────────
   def self.send_email(to:, subject:, html:)
-    message = "From: #{FROM_NAME} <#{GMAIL_ADDRESS}>\r\n" \
-              "To: #{to}\r\n" \
-              "Subject: #{subject}\r\n" \
-              "MIME-Version: 1.0\r\n" \
-              "Content-Type: text/html; charset=UTF-8\r\n" \
-              "\r\n" \
-              "#{html}"
+    uri  = URI('https://api.sendgrid.com/v3/mail/send')
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = true
 
-    smtp = Net::SMTP.new('smtp.gmail.com', 587)
-    smtp.enable_starttls
-    smtp.start('gmail.com', GMAIL_ADDRESS, GMAIL_PASSWORD, :login) do |s|
-      s.send_message(message, GMAIL_ADDRESS, to)
+    request = Net::HTTP::Post.new(uri.path)
+    request['Authorization'] = "Bearer #{SENDGRID_API_KEY}"
+    request['Content-Type']  = 'application/json'
+
+    request.body = {
+      personalizations: [{ to: [{ email: to }] }],
+      from:    { email: FROM_EMAIL, name: FROM_NAME },
+      subject: subject,
+      content: [{ type: 'text/html', value: html }]
+    }.to_json
+
+    response = http.request(request)
+
+    if response.code.to_i.between?(200, 299)
+      Rails.logger.info "SendGrid email sent to #{to}: #{subject}"
+    else
+      Rails.logger.error "SendGrid error #{response.code}: #{response.body}"
     end
-
-    Rails.logger.info "Email sent to #{to}: #{subject}"
-  rescue => e
-    Rails.logger.error "SMTP send_email error: #{e.message}\n#{e.backtrace.first(3).join("\n")}"
   end
 
+  # ── Time Format Helper ───────────────────────────────────────
   def self.format_time(raw)
     return '--' unless raw
     map = {
@@ -79,22 +86,20 @@ class StudentMailer
       '14:00' => '2:00 PM – 4:00 PM'
     }
     s = raw.to_s.strip
-    if s.include?('T')
-      match = s.match(/T(\d{2}:\d{2})/)
-      t = match ? match[1] : nil
-    elsif s.length >= 5
-      t = s[0,5]
+    t = if s.include?('T')
+      s.match(/T(\d{2}:\d{2})/)&.[](1)
     else
-      t = s
+      s[0,5]
     end
     map[t] || t || '--'
   end
 
+  # ── Email Templates ──────────────────────────────────────────
   def self.booking_confirmation_html(first_name, date, time, instructor, class_type, frontend_url)
     <<~HTML
       <!DOCTYPE html>
       <html>
-      <head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/></head>
+      <head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/></head>
       <body style="margin:0;padding:0;background:#f1f5f9;font-family:'Helvetica Neue',Arial,sans-serif;">
         <div style="max-width:560px;margin:32px auto;background:white;border-radius:16px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,0.08);">
           <div style="background:#1E293B;padding:28px 32px;">
@@ -109,22 +114,10 @@ class StudentMailer
             <p style="font-size:14px;color:#475569;line-height:1.6;margin:0 0 24px;">Your driving class has been successfully confirmed. Here are your booking details:</p>
             <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:20px;margin-bottom:24px;">
               <table style="width:100%;border-collapse:collapse;">
-                <tr>
-                  <td style="padding:8px 0;border-bottom:1px solid #e2e8f0;font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;">Date</td>
-                  <td style="padding:8px 0;border-bottom:1px solid #e2e8f0;text-align:right;font-size:13px;font-weight:600;color:#1e293b;">#{date}</td>
-                </tr>
-                <tr>
-                  <td style="padding:8px 0;border-bottom:1px solid #e2e8f0;font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;">Time</td>
-                  <td style="padding:8px 0;border-bottom:1px solid #e2e8f0;text-align:right;font-size:13px;font-weight:600;color:#1e293b;">#{time}</td>
-                </tr>
-                <tr>
-                  <td style="padding:8px 0;border-bottom:1px solid #e2e8f0;font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;">Instructor</td>
-                  <td style="padding:8px 0;border-bottom:1px solid #e2e8f0;text-align:right;font-size:13px;font-weight:600;color:#1e293b;">#{instructor}</td>
-                </tr>
-                <tr>
-                  <td style="padding:8px 0;font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;">Class Type</td>
-                  <td style="padding:8px 0;text-align:right;font-size:13px;font-weight:600;color:#1e293b;">#{class_type}</td>
-                </tr>
+                <tr><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;">Date</td><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;text-align:right;font-size:13px;font-weight:600;color:#1e293b;">#{date}</td></tr>
+                <tr><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;">Time</td><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;text-align:right;font-size:13px;font-weight:600;color:#1e293b;">#{time}</td></tr>
+                <tr><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;">Instructor</td><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;text-align:right;font-size:13px;font-weight:600;color:#1e293b;">#{instructor}</td></tr>
+                <tr><td style="padding:8px 0;font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;">Class Type</td><td style="padding:8px 0;text-align:right;font-size:13px;font-weight:600;color:#1e293b;">#{class_type}</td></tr>
               </table>
             </div>
             <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:14px 16px;margin-bottom:24px;">
@@ -150,7 +143,7 @@ class StudentMailer
     <<~HTML
       <!DOCTYPE html>
       <html>
-      <head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/></head>
+      <head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/></head>
       <body style="margin:0;padding:0;background:#f1f5f9;font-family:'Helvetica Neue',Arial,sans-serif;">
         <div style="max-width:560px;margin:32px auto;background:white;border-radius:16px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,0.08);">
           <div style="background:#1E293B;padding:28px 32px;">
@@ -165,18 +158,9 @@ class StudentMailer
             <p style="font-size:14px;color:#475569;line-height:1.6;margin:0 0 24px;">Just a friendly reminder that you have a driving class coming up soon!</p>
             <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:20px;margin-bottom:24px;">
               <table style="width:100%;border-collapse:collapse;">
-                <tr>
-                  <td style="padding:8px 0;border-bottom:1px solid #e2e8f0;font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;">Date</td>
-                  <td style="padding:8px 0;border-bottom:1px solid #e2e8f0;text-align:right;font-size:13px;font-weight:600;color:#1e293b;">#{date}</td>
-                </tr>
-                <tr>
-                  <td style="padding:8px 0;border-bottom:1px solid #e2e8f0;font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;">Time</td>
-                  <td style="padding:8px 0;border-bottom:1px solid #e2e8f0;text-align:right;font-size:13px;font-weight:600;color:#1e293b;">#{time}</td>
-                </tr>
-                <tr>
-                  <td style="padding:8px 0;font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;">Instructor</td>
-                  <td style="padding:8px 0;text-align:right;font-size:13px;font-weight:600;color:#1e293b;">#{instructor}</td>
-                </tr>
+                <tr><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;">Date</td><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;text-align:right;font-size:13px;font-weight:600;color:#1e293b;">#{date}</td></tr>
+                <tr><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;">Time</td><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;text-align:right;font-size:13px;font-weight:600;color:#1e293b;">#{time}</td></tr>
+                <tr><td style="padding:8px 0;font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;">Instructor</td><td style="padding:8px 0;text-align:right;font-size:13px;font-weight:600;color:#1e293b;">#{instructor}</td></tr>
               </table>
             </div>
             <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:14px 16px;margin-bottom:24px;">
