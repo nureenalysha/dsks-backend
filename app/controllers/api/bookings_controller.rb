@@ -108,21 +108,21 @@ class Api::BookingsController < ApplicationController
     begin
       profile = StudentProfile.find_by(student_id: student_id)
       if profile&.email
-        # Debug log to see exact time_slot format
-        Rails.logger.info "DEBUG time_slot raw: #{schedule.time_slot.inspect} class: #{schedule.time_slot.class}"
-        
-        raw_time = schedule.time_slot.to_s
-        Rails.logger.info "DEBUG time_slot to_s: #{raw_time.inspect}"
-
-        time_str = if raw_time.include?('T')
-          raw_time.match(/T(\d{2}:\d{2})/)&.[](1) || raw_time
-        elsif raw_time.include?(' ')
-          raw_time.match(/\s(\d{2}:\d{2})/)&.[](1) || raw_time
+        # Extract time using strftime if it's a Time object
+        # otherwise fall back to string parsing
+        raw_slot = schedule.time_slot
+        time_str = if raw_slot.respond_to?(:strftime)
+          raw_slot.strftime('%H:%M')
         else
-          raw_time[0,5]
+          s = raw_slot.to_s.strip
+          if s.match(/(\d{2}:\d{2})/)
+            s.match(/(\d{2}:\d{2})/)[1]
+          else
+            s[0,5]
+          end
         end
 
-        Rails.logger.info "DEBUG time_str extracted: #{time_str.inspect}"
+        Rails.logger.info "Email time_str: #{time_str.inspect}"
 
         StudentMailer.booking_confirmation({
           student_name:    profile.name,
