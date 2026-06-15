@@ -86,11 +86,20 @@ class StudentMailer
       '14:00' => '2:00 PM – 4:00 PM'
     }
     s = raw.to_s.strip
+
     t = if s.include?('T')
+      # ISO format: "2000-01-01T09:00:00.000Z"
       s.match(/T(\d{2}:\d{2})/)&.[](1)
-    else
+    elsif s.include?(' ')
+      # Rails Time object: "2000-01-01 09:00:00 UTC"
+      s.match(/\s(\d{2}:\d{2})/)&.[](1)
+    elsif s.length >= 5
+      # Plain time: "09:00:00" or "09:00"
       s[0,5]
+    else
+      s
     end
+
     map[t] || t || '--'
   end
 

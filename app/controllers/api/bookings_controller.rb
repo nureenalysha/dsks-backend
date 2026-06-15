@@ -108,12 +108,22 @@ class Api::BookingsController < ApplicationController
     begin
       profile = StudentProfile.find_by(student_id: student_id)
       if profile&.email
+        # Convert time_slot to string to avoid Ruby Time object formatting issues
+        raw_time = schedule.time_slot.to_s
+        time_str = if raw_time.include?('T')
+          raw_time.match(/T(\d{2}:\d{2})/)&.[](1) || raw_time
+        elsif raw_time.include?(' ')
+          raw_time.match(/\s(\d{2}:\d{2})/)&.[](1) || raw_time
+        else
+          raw_time[0,5]
+        end
+
         StudentMailer.booking_confirmation({
-          student_name:   profile.name,
-          student_email:  profile.email,
-          schedule_date:  schedule.schedule_date,
-          time_slot:      schedule.time_slot,
-          class_type:     schedule.class_type,
+          student_name:    profile.name,
+          student_email:   profile.email,
+          schedule_date:   schedule.schedule_date,
+          time_slot:       time_str,
+          class_type:      schedule.class_type,
           instructor_name: Instructor.find_by(instructor_id: schedule.instructor_id)&.name || '--'
         })
       end
